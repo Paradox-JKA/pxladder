@@ -35,6 +35,35 @@
   function hourLabel(h) { return h === 0 ? '12a' : h < 12 ? h + 'a' : h === 12 ? '12p' : (h - 12) + 'p'; }
   function icon(name) { return window.PXTheme ? PXTheme.svg(name) : ''; }
 
+  // ---------------------------------------------------------------- click-to-pick day + time (no typing)
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function dayOptions(n) {
+    var h = '', d = new Date();
+    for (var i = 0; i < n; i++) {
+      var x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
+      var lab = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : x.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+      h += '<option value="' + x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()) + '">' + esc(lab) + '</option>';
+    }
+    return h;
+  }
+  function timeOptions(def) {
+    var h = '';
+    for (var m = 0; m < 1440; m += 30) {
+      var hr = Math.floor(m / 60), mi = m % 60;
+      var lab = (hr % 12 === 0 ? 12 : hr % 12) + ':' + pad(mi) + ' ' + (hr < 12 ? 'AM' : 'PM');
+      h += '<option value="' + m + '"' + (m === def ? ' selected' : '') + '>' + lab + '</option>';
+    }
+    return h;
+  }
+  function picker(mid, days) {
+    return '<div class="sched-pick" data-spick="' + esc(mid) + '">' +
+      '<select data-spday aria-label="Day">' + dayOptions(days) + '</select>' +
+      '<select data-sptime aria-label="Time">' + timeOptions(20 * 60) + '</select>' +
+      '<button class="small" data-sact="proposeCustom" data-m="' + esc(mid) + '">Propose</button></div>' +
+      '<p class="hint" style="margin:4px 0 0">Shown in your local time' + (zoneName() ? ' (' + esc(zoneName()) + ')' : '') + '.</p>';
+  }
+
   // ---------------------------------------------------------------- match card section
 
   function inner(m) {
@@ -107,9 +136,9 @@
         });
         if (order.length > 7) h += '<p class="hint">…and more days — propose a custom time to go further out.</p>';
       }
-      h += '<details class="sched-custom"><summary class="hint">Propose a different time</summary>' +
-        '<div class="inline-actions" style="margin-top:8px"><input type="datetime-local" data-sinput="' + esc(mid) + '">' +
-        '<button class="small" data-sact="proposeCustom" data-m="' + esc(mid) + '">Propose</button></div></details>';
+      var showPick = !r.you_set || !r.opponent_set || !r.starts.length;
+      h += '<details class="sched-custom"' + (showPick ? ' open' : '') + '><summary class="hint">' + (showPick ? 'Pick a time' : 'Propose a different time') + '</summary>' +
+        '<div style="margin-top:8px">' + picker(mid, r.horizon_days || 14) + '</div></details>';
       el.innerHTML = h;
     });
   }
@@ -215,7 +244,9 @@
     function drawBlocks() {
       if (!blocks.length) return '<p class="hint">None. Add a range for a trip, an exam week, anything — those hours are removed from your free time.</p>';
       return '<table><tbody>' + blocks.map(function (b, i) {
-        return '<tr><td>' + esc(fmt(b.from)) + ' → ' + esc(fmt(b.to)) + '</td><td class="num"><button class="small ghost" type="button" data-bdel="' + i + '">Remove</button></td></tr>';
+        var d1 = new Date(b.from), d2 = new Date(Date.parse(b.to) - 1), df = { weekday: 'short', month: 'short', day: 'numeric' };
+        var lab = d1.toDateString() === d2.toDateString() ? d1.toLocaleDateString(undefined, df) : d1.toLocaleDateString(undefined, df) + ' → ' + d2.toLocaleDateString(undefined, df);
+        return '<tr><td>' + esc(lab) + '</td><td class="num"><button class="small ghost" type="button" data-bdel="' + i + '">Remove</button></td></tr>';
       }).join('') + '</tbody></table>';
     }
 
@@ -228,9 +259,9 @@
       '<button type="button" class="small ghost" data-preset="clear">Clear all</button></div>' +
       '<div id="sgridBox">' + drawGrid() + '</div></div>' +
       '<h2>Days off</h2><div class="panel"><div id="sBlocks">' + drawBlocks() + '</div>' +
-      '<label>Unavailable from</label><input type="datetime-local" id="sFrom"><label>to</label><input type="datetime-local" id="sTo">' +
+      '<label>Unavailable from (whole days)</label><input type="date" id="sFrom"><label>through</label><input type="date" id="sTo">' +
       '<button type="button" class="small ghost" id="sAddBlock">Add</button>' +
-      '<p class="hint" style="margin-top:8px">Times here use this device’s clock (' + esc(zoneName() || 'local') + ').</p></div>' +
+      '<p class="hint" style="margin-top:8px">Whole days, on this device’s clock (' + esc(zoneName() || 'local') + '). Leave “through” blank for a single day.</p></div>' +
       '<p><button type="button" id="sSave">Save availability</button> <a href="?" class="hint">back to dashboard</a></p><div id="sMsg"></div>';
 
     function redrawGrid() { document.getElementById('sgridBox').innerHTML = drawGrid(); }
@@ -281,8 +312,11 @@
       var del = e.target.closest('[data-bdel]');
       if (del) { blocks.splice(+del.getAttribute('data-bdel'), 1); document.getElementById('sBlocks').innerHTML = drawBlocks(); return; }
       if (e.target.id === 'sAddBlock') {
-        var f = Date.parse(document.getElementById('sFrom').value), t = Date.parse(document.getElementById('sTo').value);
-        if (!f || !t || t <= f) { A().toast('Pick a start and a later end.', 'err'); return; }
+        var fv = document.getElementById('sFrom').value, tv = document.getElementById('sTo').value || fv;
+        if (!fv) { A().toast('Pick the first day off.', 'err'); return; }
+        var fp = fv.split('-'), tp = tv.split('-');
+        var f = new Date(+fp[0], +fp[1] - 1, +fp[2]).getTime(), t = new Date(+tp[0], +tp[1] - 1, +tp[2] + 1).getTime();
+        if (t <= f) { A().toast('“Through” can’t be before the first day.', 'err'); return; }
         blocks.push({ from: new Date(f).toISOString(), to: new Date(t).toISOString() });
         blocks.sort(function (x, y) { return x.from < y.from ? -1 : 1; });
         document.getElementById('sBlocks').innerHTML = drawBlocks();
@@ -322,10 +356,12 @@
     var body = null;
     if (act === 'propose') body = { fn: 'sched_propose', match_id: mid, start: b.getAttribute('data-t') };
     if (act === 'proposeCustom') {
-      var inp = document.querySelector('[data-sinput="' + mid + '"]');
-      var t = inp && Date.parse(inp.value);
-      if (!t) { A().toast('Pick a date and time first.', 'err'); return; }
-      body = { fn: 'sched_propose', match_id: mid, start: new Date(t).toISOString() };
+      var pk = document.querySelector('[data-spick="' + mid + '"]');
+      var dv = pk && pk.querySelector('[data-spday]').value.split('-'), mins = pk && +pk.querySelector('[data-sptime]').value;
+      if (!dv) { A().toast('Pick a day and time first.', 'err'); return; }
+      var when = new Date(+dv[0], +dv[1] - 1, +dv[2], Math.floor(mins / 60), mins % 60);
+      if (when.getTime() < Date.now() + 20 * 60000) { A().toast('That time has already passed — pick a later one.', 'err'); return; }
+      body = { fn: 'sched_propose', match_id: mid, start: when.toISOString() };
     }
     if (act === 'respond') body = { fn: 'sched_respond', slot_id: b.getAttribute('data-s'), accept: b.getAttribute('data-a') === '1' };
     if (act === 'cancel') body = { fn: 'sched_cancel', match_id: mid };

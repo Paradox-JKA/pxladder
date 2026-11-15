@@ -356,3 +356,6 @@ button.slot { padding: 5px 11px; font-size: 13.5px; }
   .sched-dayname { flex: none; padding-top: 0; }
   .sg-cell { height: 20px; }
 }
+.sched-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sched-pick select { width: auto; flex: 0 1 230px; min-width: 150px; margin: 0; }
+.sched-pick button { flex: none; }
