@@ -87,6 +87,7 @@
   function startPoll(fn, ms) { stopPoll(); pollTimer = setInterval(fn, ms || 45000); }
   function nav(items) {
     items = items.filter(Boolean).concat([
+      KEY() ? { label: 'Schedule', href: '?view=schedule', on: /[?&]view=schedule/.test(location.search) } : null,
       { label: 'Servers', href: '?view=servers', on: /[?&]view=servers/.test(location.search) },
       { label: 'Chat', href: '?view=chat', on: /[?&]view=chat/.test(location.search) },
       { label: 'Rules', href: 'rules.html' },
@@ -135,6 +136,7 @@
     }
     if (view === 'servers') return renderServers();     // public, no sign-in needed
     if (view === 'chat') { if (!KEY()) return renderHome('Sign in to use chat.'); return renderChat(); }
+    if (view === 'schedule') { if (!KEY()) return renderHome('Sign in to set your schedule.'); return renderSchedule(); }
     if (comp && view === 'join') return renderJoin(comp);
     if (comp) return renderCompetition(comp);          // public, no sign-in needed
     if (view === 'register') return renderRegister();
@@ -533,6 +535,7 @@
           '<p class="sub">' + (a.email ? esc(a.email) : 'no email') + (a.staff_role ? ' · ' + esc(a.staff_role) : '') +
           ' &nbsp; <a href="#" data-act="logout">log out</a> · <a href="#" data-act="editProfile">account</a></p>' +
           '<div id="profileBox"></div>';
+        if (window.PXSched) html += PXSched.banner(r);
 
         // join
         if ((r.joinable || []).length) {
@@ -563,7 +566,18 @@
         (r.ladders || []).forEach(function (L) { html += ladderChallengeUI(L); });
 
         app.innerHTML = html;
+        if (window.PXSched) PXSched.afterRender();
     }
+  }
+
+  function renderSchedule() {
+    return get({ fn: 'whoami' }).then(function (r) {
+      if (!r.ok) { if (authFailed(r)) lsClear(); return renderHome(r.error); }
+      SESSION = r.account;
+      nav([{ label: 'Dashboard', href: '?' }, SESSION.staff_role ? { label: 'Organizer', href: '?view=admin' } : null]);
+      setStatus('signed in as ' + SESSION.display_name);
+      PXSched.page(app);
+    });
   }
 
   function playerMatchCard(m, myIds) {
@@ -583,6 +597,7 @@
     }
     var body = clock;
     if (m.state === 'ready') {
+      if (window.PXSched) body += PXSched.card(m);
       body += reportForm(m);
     } else if (m.state === 'reported') {
       if (myIds.indexOf(m.reported_by) >= 0) {
@@ -1027,6 +1042,7 @@
   // ---------------------------------------------------------------- actions
 
   function reload() { route(); }
+  window.PXApp = { post: post, get: get, esc: esc, toast: toast, reload: reload };
 
   function copyText(t, btn) {
     var done = function () { if (btn) { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = o; }, 1500); } };

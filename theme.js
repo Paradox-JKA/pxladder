@@ -11,11 +11,12 @@
     chat: '<path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>',
     book: '<path d="M12 5.2C10 3.6 7 3 3 3v15c4 0 7 .6 9 2.1 2-1.5 5-2.1 9-2.1V3c-4 0-7 .6-9 2.2zM11 18.1c-1.5-.8-3.5-1.2-6-1.3V5.1c2.4.2 4.4.7 6 1.7zm8-1.3c-2.5.1-4.5.5-6 1.3V6.8c1.6-1 3.6-1.5 6-1.7z"/>',
     plus: '<path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/>',
+    calendar: '<path d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3zM5 9v10h14V9zm2 2h3v3H7z"/>',
   };
   var ICON_FOR = {
     'dashboard': 'home', 'competitions': 'home', 'my dashboard': 'home',
     'organizer': 'trophy', 'servers': 'server', 'chat': 'chat', 'rules': 'book',
-    'join': 'plus', 'create account': 'plus', 'sign in to join': 'plus',
+    'join': 'plus', 'schedule': 'calendar', 'create account': 'plus', 'sign in to join': 'plus',
   };
 
   function esc(s) {

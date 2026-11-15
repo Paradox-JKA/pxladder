@@ -326,3 +326,33 @@ a.card:hover { text-decoration: none; transform: translateY(-1px); filter: drop-
   @supports selector(:has(+ *)) { h2:has(+ .panel), h2:has(+ .match-card), h2:has(+ details.panel) { padding: 0 16px; } }
   td, th { padding: 9px 9px; }
 }
+
+/* ------------------------------------------------------------ match scheduler */
+.msg.warn { background: rgba(66, 46, 10, .85); border-color: rgba(230, 170, 60, .75); color: #ffe2a6; }
+.sched { margin: 10px 0 14px; padding-top: 4px; }
+.sched-line { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sched-line .ico, .sched-banner .ico { width: 16px; height: 16px; color: var(--cyan); margin-right: 2px; vertical-align: -3px; }
+.sched-line.ok b { color: var(--good); }
+.sched-line.incoming { padding: 8px 12px; border-left: 3px solid var(--amber); background: rgba(70, 50, 10, .35); }
+.sched-banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sched-panel { margin: 4px 0 8px; }
+.sched-day { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0; }
+.sched-dayname { flex: 0 0 150px; padding-top: 6px; color: var(--text-2); font-size: 14px; font-weight: 600; }
+.sched-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+button.slot { padding: 5px 11px; font-size: 13.5px; }
+.sched-custom { margin-top: 10px; }
+.sched-custom summary { cursor: pointer; }
+
+.sgrid { display: grid; grid-template-columns: 38px repeat(7, minmax(0, 1fr)); gap: 3px; margin: 12px 0 4px; max-width: 640px; user-select: none; }
+.sg-day { padding: 6px 0; margin: 0; font-size: 13px; background: none; border: 1px solid var(--border); color: var(--text-2); box-shadow: none; clip-path: none; }
+.sg-day::before { display: none; }
+.sg-hour { font-size: 11px; color: var(--muted); text-align: right; padding-right: 4px; align-self: center; }
+.sg-cell { height: 22px; padding: 0; margin: 0; min-width: 0; border-radius: 3px; background: rgba(14, 24, 46, .85); border: 1px solid rgba(88, 120, 176, .28); box-shadow: none; clip-path: none; }
+.sg-cell::before { display: none; }
+.sg-cell:hover { border-color: var(--cyan); }
+.sg-cell.on { background: linear-gradient(180deg, #22d3f0, #1389a3); border-color: #7fe9fb; box-shadow: 0 0 8px rgba(34, 211, 240, .35); }
+@media (max-width: 560px) {
+  .sched-day { flex-direction: column; gap: 2px; }
+  .sched-dayname { flex: none; padding-top: 0; }
+  .sg-cell { height: 20px; }
+}
