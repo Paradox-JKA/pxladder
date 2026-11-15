@@ -4,17 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rules — Paradox</title>
-  <meta name="theme-color" content="#0e0f13">
+  <meta name="theme-color" content="#050912">
   <link rel="icon" href="favicon.png" sizes="any">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="bg" aria-hidden="true"></div>
   <header id="top">
     <a class="brand" href="./"><img src="logo.png" alt="Paradox" class="brandlogo"></a>
-    <nav id="nav">
-      <a class="pill" href="./">Competitions</a>
-      <a class="pill on" href="rules.html">Rules</a>
-    </nav>
+    <nav id="nav"></nav>
+    <div id="who"></div>
   </header>
 
   <main id="app"><div class="loading">Loading…</div></main>
@@ -23,6 +22,15 @@
 
   <script src="config.js"></script>
   <script src="rules.js"></script>
+  <script src="theme.js"></script>
+  <script>
+    PXTheme.mount(document.getElementById('nav'), document.getElementById('who'), [
+      { label: 'Competitions', href: './' },
+      { label: 'Servers', href: './?view=servers' },
+      { label: 'Chat', href: './?view=chat' },
+      { label: 'Rules', href: 'rules.html', on: true }
+    ], './');
+  </script>
   <script>
     (function () {
       var app = document.getElementById('app');

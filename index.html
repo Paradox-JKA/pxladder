@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paradox Ladder</title>
-  <meta name="theme-color" content="#0e0f13">
+  <meta name="theme-color" content="#050912">
   <link rel="icon" href="favicon.png" sizes="any">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta property="og:type" content="website">
@@ -16,9 +16,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="bg" aria-hidden="true"></div>
   <header id="top">
     <a class="brand" href="?"><img src="logo.png" alt="Paradox" class="brandlogo"></a>
     <nav id="nav"></nav>
+    <div id="who"></div>
   </header>
 
   <main id="app"><div class="loading">Loading…</div></main>
@@ -33,6 +35,7 @@
 
   <script src="config.js"></script>
   <script src="rules.js"></script>
+  <script src="theme.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

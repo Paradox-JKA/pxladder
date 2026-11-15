@@ -91,6 +91,11 @@
       { label: 'Chat', href: '?view=chat', on: /[?&]view=chat/.test(location.search) },
       { label: 'Rules', href: 'rules.html' },
     ]);
+    var whoEl = document.getElementById('who');
+    if (window.PXTheme) {
+      PXTheme.mount(navEl, whoEl, items, '?', SESSION && (SESSION.ingame_name || SESSION.display_name));
+      return;
+    }
     navEl.innerHTML = items.map(function (i) {
       return '<a class="pill' + (i.on ? ' on' : '') + '" href="' + esc(i.href) + '">' + esc(i.label) + '</a>';
     }).join('');
@@ -272,7 +277,7 @@
       app.innerHTML =
         '<h1>Chat</h1><p class="sub">Shared with everyone signed in — also bridged to Discord ' +
         '(messages from Discord can take up to a minute to show up here).</p>' +
-        '<div class="panel" id="chatList" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>' +
+        '<div class="panel"><div id="chatList" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div></div>' +
         '<form id="chatF" style="margin-top:10px" class="inline-actions">' +
         '<input name="body" placeholder="Message the ladder…" maxlength="500" style="flex:1" autocomplete="off">' +
         '<button class="small" data-act="chatSend">Send</button></form><div id="chatMsg"></div>';
@@ -533,7 +538,7 @@
         if ((r.joinable || []).length) {
           html += '<h2>Join an event</h2><div class="panel"><table><tbody>' + r.joinable.map(function (c) {
             if (c.team_size > 0) return teamJoinRow(c, myTeams);
-            return '<tr><td>' + esc(c.name) + ' <span class="hint">' + esc(c.type.replace('_', ' ')) + '</span></td>' +
+            return '<tr><td>' + esc(c.name) + ' <span class="tag">' + esc(c.type.replace('_', ' ')) + '</span></td>' +
               '<td class="num"><button class="small" data-act="joinNow" data-c="' + esc(c.slug) + '">Join</button></td></tr>';
           }).join('') + '</tbody></table></div>';
         }
@@ -544,7 +549,7 @@
           var extra = e.comp_type === 'ladder' && e.status === 'active' ? '#' + e.position + (e.points ? ' · ' + e.points + ' pts' : '')
             : e.status === 'active' ? e.wins + '–' + e.losses : e.status;
           return '<tr><td><a href="?comp=' + esc(e.comp_slug) + '">' + esc(e.comp_name) + '</a> ' +
-            '<span class="hint">' + esc(e.comp_type.replace('_', ' ')) + '</span></td>' +
+            '<span class="tag">' + esc(e.comp_type.replace('_', ' ')) + '</span></td>' +
             '<td class="num hint">' + esc(extra) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="panel hint">Not in anything yet — join an event above.</div>';
 
@@ -571,8 +576,8 @@
     if (m.state === 'ready' && m.play_by) {
       var over = Date.parse(m.play_by) < Date.now();
       clock = over
-        ? '<p class="msg err" style="margin:4px 0">⏱️ Overdue — play and report ASAP. Past the deadline it’s ' + esc(m.play_by_penalty || 'an organizer stepping in') + '.</p>'
-        : '<p class="hint" style="margin:4px 0">⏱️ Play &amp; report within ' + until(m.play_by) + ' — otherwise ' + esc(m.play_by_penalty || 'an organizer steps in') + '.</p>';
+        ? '<p class="msg err" style="margin:4px 0"><i class="ico-warn"></i>Overdue — play and report ASAP. Past the deadline it’s ' + esc(m.play_by_penalty || 'an organizer stepping in') + '.</p>'
+        : '<p class="hint" style="margin:4px 0"><i class="ico-info"></i>Play &amp; report within ' + until(m.play_by) + ' — otherwise ' + esc(m.play_by_penalty || 'an organizer steps in') + '.</p>';
     } else if (m.state === 'reported' && m.confirm_by && myIds.indexOf(m.reported_by) < 0) {
       clock = '<p class="hint" style="margin:4px 0">Auto-confirms in ' + until(m.confirm_by) + ' if you don’t respond.</p>';
     }
