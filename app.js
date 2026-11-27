@@ -86,12 +86,12 @@
   function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
   function startPoll(fn, ms) { stopPoll(); pollTimer = setInterval(fn, ms || 45000); }
   function nav(items) {
-    items = items.filter(Boolean).concat([
+    items = items.concat([
       KEY() ? { label: 'Schedule', href: '?view=schedule', on: /[?&]view=schedule/.test(location.search) } : null,
       { label: 'Servers', href: '?view=servers', on: /[?&]view=servers/.test(location.search) },
       { label: 'Chat', href: '?view=chat', on: /[?&]view=chat/.test(location.search) },
       { label: 'Rules', href: 'rules.html' },
-    ]);
+    ]).filter(Boolean);   // after concat: signed-out visitors have a null Schedule entry
     var whoEl = document.getElementById('who');
     if (window.PXTheme) {
       PXTheme.mount(navEl, whoEl, items, '?', SESSION && (SESSION.ingame_name || SESSION.display_name));
