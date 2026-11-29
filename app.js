@@ -218,7 +218,10 @@
           ? ' <span class="hint">· backup list, updated ' + ago(r.updated * 1000) + '</span>'
           : ' <span class="hint">· live · <a href="#" data-act="serversRefresh">refresh</a></span>';
         var head = '<h1>Paradox servers' + meta + '</h1>' +
-          '<p class="sub">Status from the JKHub master server list. Anyone can join — no account, no Discord.</p>';
+          '<p class="sub">Status from the JKHub master server list. Anyone can join — no account, no Discord.</p>' +
+          '<div class="msg info" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">Want a private server, one-click launch or match history? ' +
+          '<a class="btn" style="margin:0" href="https://prdx.academy/" target="_blank" rel="noopener">Open prdx::academy ↗</a> ' +
+          '<span class="hint">(Discord sign-in for private servers)</span></div>';
         if (r && r.error) { app.innerHTML = head + msgBox(r.error, 'err'); return; }
         var warn = cacheStale
           ? msgBox('The live JKHub list is unreachable, so this is the backup feed from ' +
