@@ -90,6 +90,7 @@
       KEY() ? { label: 'Schedule', href: '?view=schedule', on: /[?&]view=schedule/.test(location.search) } : null,
       { label: 'Servers', href: '?view=servers', on: /[?&]view=servers/.test(location.search) },
       { label: 'Chat', href: '?view=chat', on: /[?&]view=chat/.test(location.search) },
+      { label: 'Past events', href: '?view=past', on: /[?&]view=past/.test(location.search) },
       { label: 'Rules', href: 'rules.html' },
     ]).filter(Boolean);   // after concat: signed-out visitors have a null Schedule entry
     var whoEl = document.getElementById('who');
@@ -135,6 +136,7 @@
       });
     }
     if (view === 'servers') return renderServers();     // public, no sign-in needed
+    if (view === 'past') return renderPast();           // public, no sign-in needed
     if (view === 'chat') { if (!KEY()) return renderHome('Sign in to use chat.'); return renderChat(); }
     if (view === 'schedule') { if (!KEY()) return renderHome('Sign in to set your schedule.'); return renderSchedule(); }
     if (comp && view === 'join') return renderJoin(comp);
@@ -146,6 +148,27 @@
       if (!r.ok) { if (authFailed(r)) lsClear(); return renderHome(r.error); }
       SESSION = r.account;
       renderDashboard();
+    });
+  }
+
+  // ---------------------------------------------------------------- past events
+
+  function pastRows(past) {
+    return '<div class="panel"><table><tbody>' + past.map(function (p) {
+      var isSeason = p.kind === 'season';
+      return '<tr><td><a href="?comp=' + esc(p.slug) + '">' + esc(isSeason ? p.name + ' — ' + p.season : p.name) + '</a> ' +
+        '<span class="hint">' + esc(isSeason ? 'ladder season' : p.kind === 'ladder' ? 'ladder' : String(p.type).replace('_', ' ')) + '</span></td>' +
+        '<td>🏆 ' + esc(isSeason ? p.champion : (p.winner || '—')) + '</td>' +
+        '<td class="hint num">' + esc(String(p.date || '').slice(0, 10)) + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  }
+  function renderPast() {
+    nav([KEY() ? { label: 'Dashboard', href: '?' } : { label: 'Competitions', href: '?' }]);
+    setStatus('');
+    get({ fn: 'list' }).then(function (r) {
+      var past = (r && r.past) || [];
+      app.innerHTML = '<h1>Past events</h1><p class="sub">Finished tournaments, ended ladders and closed ladder seasons, newest first. Each keeps its final standings.</p>' +
+        (past.length ? pastRows(past) : '<div class="panel hint">Nothing has finished yet.</div>');
     });
   }
 
@@ -164,13 +187,8 @@
           '</div><div class="m">' + esc(c.type.replace('_', ' ')) + ' · ' + esc(c.status) + '</div></a>';
       }).join('');
       var pastHtml = (r.past || []).length
-        ? '<h2>Past events</h2><div class="panel"><table><tbody>' + r.past.map(function (p) {
-          var isSeason = p.kind === 'season';
-          return '<tr><td><a href="?comp=' + esc(p.slug) + '">' + esc(isSeason ? p.name + ' — ' + p.season : p.name) + '</a> ' +
-            '<span class="hint">' + esc(isSeason ? 'ladder season' : p.kind === 'ladder' ? 'ladder · ended' : String(p.type).replace('_', ' ')) + '</span></td>' +
-            '<td>🏆 ' + esc(isSeason ? p.champion : (p.winner || '—')) + '</td>' +
-            '<td class="hint num">' + esc(String(p.date || '').slice(0, 10)) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '';
+        ? '<p class="hint" style="margin-top:10px"><a href="?view=past">Past events and champions →</a></p>' : '';
+      if (!cards) cards = '<div class="panel hint">Nothing is running right now — check back soon.</div>';
       app.innerHTML =
         (note ? msgBox(note, 'info') : '') +
         '<h1>Paradox competitions</h1><p class="sub">Sign in to join events and report matches.</p>' +
@@ -559,14 +577,32 @@
         }
 
         // enrollments
+        var allEn = r.enrollments || [];
+        var pastEn = allEn.filter(function (e) { return e.comp_status === 'complete'; });
+        var curEn = allEn.filter(function (e) { return e.comp_status !== 'complete'; });
         html += '<h2>Your competitions</h2>';
-        html += (r.enrollments || []).length ? '<div class="panel"><table><tbody>' + r.enrollments.map(function (e) {
+        html += curEn.length ? '<div class="panel"><table><tbody>' + curEn.map(function (e) {
           var extra = e.comp_type === 'ladder' && e.status === 'active' ? '#' + e.position + (e.points ? ' · ' + e.points + ' pts' : '')
             : e.status === 'active' ? e.wins + '–' + e.losses : e.status;
           return '<tr><td><a href="?comp=' + esc(e.comp_slug) + '">' + esc(e.comp_name) + '</a> ' +
             '<span class="tag">' + esc(e.comp_type.replace('_', ' ')) + '</span></td>' +
             '<td class="num hint">' + esc(extra) + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<div class="panel hint">Not in anything yet — join an event above.</div>';
+        }).join('') + '</tbody></table></div>' : '<div class="panel hint">Not in anything right now' + ((r.joinable || []).length ? ' — join an event above.' : '.') + '</div>';
+        if (pastEn.length) {
+          // newest first; the final result is what's worth remembering
+          pastEn.sort(function (x, y) { return String(y.completed_at || '').localeCompare(String(x.completed_at || '')); });
+          html += '<details class="panel"><summary><b>Your past competitions</b> <span class="hint">(' + pastEn.length + ')</span></summary>' +
+            '<table style="margin-top:10px"><tbody>' + pastEn.map(function (e) {
+              var res = e.won ? '🏆 champion'
+                : e.comp_type === 'ladder' ? (e.status === 'active' ? 'finished #' + e.position : e.status)
+                : e.wins + '–' + e.losses;
+              if (e.comp_type === 'ladder' && e.status === 'active' && e.points) res += ' · ' + e.points + ' pts';
+              return '<tr><td><a href="?comp=' + esc(e.comp_slug) + '">' + esc(e.comp_name) + '</a> ' +
+                '<span class="tag">' + esc(e.comp_type.replace('_', ' ')) + '</span></td>' +
+                '<td class="num hint">' + esc(res) + '</td>' +
+                '<td class="num hint">' + esc(String(e.completed_at || '').slice(0, 10)) + '</td></tr>';
+            }).join('') + '</tbody></table></details>';
+        }
 
         // matches
         html += '<h2>Your matches</h2>';
@@ -720,14 +756,19 @@
       get(q).then(function (r) {
         if (!r.ok) { app.innerHTML = msgBox(r.error, 'err'); nav([{ label: 'Dashboard', href: '?' }]); return; }
         nav([{ label: 'Dashboard', href: '?' }, { label: 'Organizer', href: '?view=admin', on: !comp }].concat(
-          r.competitions.map(function (c) {
+          r.competitions.filter(function (c) { return c.status !== 'complete' || comp === c.slug; }).map(function (c) {
             return { label: c.name, href: '?view=admin&comp=' + c.slug, on: comp === c.slug };
           })
         ));
+        var finished = r.competitions.filter(function (c) { return c.status === 'complete'; });
         setStatus('organizer · ' + r.role + ' · updated ' + ago(Date.now()));
         var html = '<h1>Organizer console</h1>';
         if (!comp) html += '<p class="sub">Pick a competition above, or create one.</p>' +
           needsAttention(r) + createForm(r.role) +
+          (finished.length ? '<h2>Finished</h2><details class="panel"><summary>Ended ladders and finished tournaments <span class="hint">(' + finished.length + ')</span></summary>' +
+            '<p class="hint">Open one to see its final standings, or to reopen an ended ladder.</p><table><tbody>' + finished.map(function (c) {
+              return '<tr><td><a href="?view=admin&comp=' + esc(c.slug) + '">' + esc(c.name) + '</a> <span class="hint">' + esc(c.type.replace('_', ' ')) + '</span></td></tr>';
+            }).join('') + '</tbody></table></details>' : '') +
           (r.role === 'admin' ? staffSection() + hooksSection(r.hooks || []) + systemSettings(r.settings || []) : '');
         else if (r.competition) html += adminCompView(r);
         app.innerHTML = html;
