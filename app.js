@@ -158,7 +158,7 @@
       var hasPast = !!(r && r.past);
       // finished tournaments move down to "Past events" (when the server sends them)
       var cards = (r.ok ? r.competitions : []).filter(function (c) {
-        return !(hasPast && c.status === 'complete' && c.type !== 'ladder');
+        return !(hasPast && c.status === 'complete');
       }).map(function (c) {
         return '<a class="card" href="?comp=' + esc(c.slug) + '"><div class="t">' + esc(c.name) +
           '</div><div class="m">' + esc(c.type.replace('_', ' ')) + ' · ' + esc(c.status) + '</div></a>';
@@ -167,7 +167,7 @@
         ? '<h2>Past events</h2><div class="panel"><table><tbody>' + r.past.map(function (p) {
           var isSeason = p.kind === 'season';
           return '<tr><td><a href="?comp=' + esc(p.slug) + '">' + esc(isSeason ? p.name + ' — ' + p.season : p.name) + '</a> ' +
-            '<span class="hint">' + esc(isSeason ? 'ladder season' : String(p.type).replace('_', ' ')) + '</span></td>' +
+            '<span class="hint">' + esc(isSeason ? 'ladder season' : p.kind === 'ladder' ? 'ladder · ended' : String(p.type).replace('_', ' ')) + '</span></td>' +
             '<td>🏆 ' + esc(isSeason ? p.champion : (p.winner || '—')) + '</td>' +
             '<td class="hint num">' + esc(String(p.date || '').slice(0, 10)) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '';
@@ -350,14 +350,19 @@
       get({ fn: 'state', comp: slug }).then(function (r) {
         if (!r.ok) { app.innerHTML = msgBox(r.error, 'err'); return; }
         var c = r.competition;
+        var ended = c.type === 'ladder' && c.status === 'complete';
         nav([
           { label: c.name, href: '?comp=' + slug, on: true },
-          KEY() ? { label: 'My dashboard', href: '?' } : { label: 'Sign in to join', href: '?' },
-          { label: 'Join', href: '?comp=' + slug + '&view=join' }
-        ]);
+          KEY() ? { label: 'My dashboard', href: '?' } : { label: ended ? 'Sign in' : 'Sign in to join', href: '?' }
+        ].concat(ended ? [] : [{ label: 'Join', href: '?comp=' + slug + '&view=join' }]));
         setStatus('updated ' + ago(Date.now()) + ' · auto-refresh 45s' + (c.season ? ' · season ' + c.season : ''));
-        var head = '<h1>' + esc(c.name) + '</h1><p class="sub">' + esc(c.type.replace('_', ' ')) + ' · ' + esc(c.status) +
+        var head = '<h1>' + esc(c.name) + '</h1><p class="sub">' + esc(c.type.replace('_', ' ')) + ' · ' + esc(ended ? 'ended' : c.status) +
           ' · best of ' + esc(c.best_of) + ' to ' + esc(c.target_score) + '</p>';
+        if (ended) {
+          var champ = nameById(r, c.winner_id);
+          head += '<div class="msg info">' + ('🏁 This ladder ended' + (c.completed_at ? ' on ' + esc(String(c.completed_at).slice(0, 10)) : '') +
+            (champ ? ' — 🏆 <b>' + esc(champ) + '</b> finished #1' : '') + '. These are its final standings.') + '</div>';
+        }
         var noMatches = !(r.matches || []).length;
         var pre = (c.type !== 'ladder' && noMatches) ? entrantsPanel(r) : '';
         var rules = (c.type === 'ladder')
@@ -497,6 +502,10 @@
       if (!r.ok) { app.innerHTML = msgBox(r.error, 'err'); return; }
       var c = r.competition;
       nav([{ label: c.name, href: '?comp=' + slug }, { label: 'Join', href: '?comp=' + slug + '&view=join', on: true }]);
+      if (c.type === 'ladder' && c.status === 'complete') {
+        app.innerHTML = '<h1>' + esc(c.name) + '</h1><div class="msg info">This ladder has ended, so it can’t be joined any more. <a href="?">See what’s on now →</a></div>';
+        return;
+      }
       var gate = c.type === 'ladder'
         ? 'Joining the ladder needs organizer approval — you’ll be added at the bottom.'
         : 'One click and you’re in.';
@@ -901,10 +910,13 @@
 
     var html = '<h1>' + esc(c.name) + '</h1><p class="sub">' + esc(c.type) + ' · ' + esc(c.status) + ' · ' + active.length + ' active</p>';
 
-    html += '<div class="panel"><label>Status</label><div class="inline-actions">' +
+    var ended = c.type === 'ladder' && c.status === 'complete';
+    html += '<div class="panel"><label>Status</label>' + (c.type === 'ladder'
+      ? '<p class="hint" style="margin:4px 0 0">' + (ended ? 'Ended' + (c.completed_at ? ' on ' + esc(String(c.completed_at).slice(0, 10)) : '') + '. Final standings are kept and shown under Past events.' : 'Live — ladders run until you end them (see below).') + '</p>'
+      : '<div class="inline-actions">' +
       ['signups', 'locked', 'live', 'complete'].map(function (st) {
         return '<button class="small ' + (c.status === st ? '' : 'ghost') + '" data-act="setstatus" data-v="' + st + '" data-c="' + esc(c.slug) + '">' + st + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div>');
     if (c.type !== 'ladder' && c.status !== 'live') {
       html += '<div class="inline-actions" style="margin-top:12px">' +
         '<button class="small" data-act="seedRandom" data-c="' + esc(c.slug) + '">Seed randomly</button>' +
@@ -1023,7 +1035,20 @@
           '<td class="hint">' + esc(e.action) + '</td><td>' + esc(e.detail) + '</td></tr>';
       }).join('') + '</tbody></table></details>' : '<div class="panel hint">No activity logged yet.</div>';
 
-    if (c.type === 'ladder' && r.role === 'admin') {
+    if (ended && r.role === 'admin') {
+      html += '<h2>This ladder has ended</h2><div class="panel"><p class="hint">No new players, challenges or inactivity penalties. ' +
+        'Ended by mistake? Reopening puts it back exactly as it was, restarts everyone’s inactivity clock and posts that it’s open again.</p>' +
+        '<button class="small ghost" data-act="ladderReopen" data-c="' + esc(c.slug) + '">Reopen this ladder</button></div>';
+    }
+    if (c.type === 'ladder' && !ended && r.role === 'admin') {
+      html += '<h2>End this ladder</h2><div class="panel"><details><summary style="color:var(--accent)">End this ladder for good…</summary>' +
+        '<p class="hint">For when a new ladder is taking over. Unlike ending a season, nothing is reset: the standings stay as its final result, ' +
+        'the #1 is its champion, and it moves to Past events. Open challenges are cancelled, and it takes no new players or challenges. ' +
+        'A post goes to Discord and Grotto. You can reopen it later if you need to.</p>' +
+        '<form id="endF"><label>Type <code>' + esc(c.slug) + '</code> to confirm</label><input name="confirm" autocomplete="off">' +
+        '<button class="small" data-act="ladderEnd" data-c="' + esc(c.slug) + '">End this ladder</button></form></details></div>';
+    }
+    if (c.type === 'ladder' && !ended && r.role === 'admin') {
       var sList = (r.seasons || []).map(function (s) { return esc(s.name) + ' (🏆 ' + esc(s.champion) + ')'; }).join(' · ');
       html += '<h2>Seasons</h2><div class="panel"><p class="hint">This is season ' + ((r.seasons || []).length + 1) + '.' + (sList ? ' Past: ' + sList : ' No seasons have been closed yet.') + '</p>' +
         '<details><summary style="color:var(--accent)">End this season…</summary>' +
@@ -1305,6 +1330,18 @@
         toast(r.ok ? (r.message || 'Reversed.') : r.error, r.ok ? 'ok' : 'err');
         if (r.ok) reload();
       });
+    },
+    ladderEnd: function (b) {
+      var f = document.getElementById('endF');
+      if (!confirm('End this ladder for good? Its standings become its final result and it stops taking challenges.')) return;
+      post({ fn: 'ladder_end', comp: b.getAttribute('data-c'), confirm: f.confirm.value.trim() }).then(function (r) {
+        toast(r.ok ? (r.message || 'Ladder ended.') : r.error, r.ok ? 'ok' : 'err');
+        if (r.ok) reload();
+      });
+    },
+    ladderReopen: function (b) {
+      if (!confirm('Reopen this ladder? Challenges start again and a post says it’s open.')) return;
+      staffAct({ fn: 'setstatus', comp: b.getAttribute('data-c'), status: 'live' });
     },
     seasonClose: function (b) {
       var f = document.getElementById('seasonF');
