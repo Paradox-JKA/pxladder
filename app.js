@@ -389,6 +389,11 @@
         if (c.type === 'ladder') app.innerHTML = head + rules + ladderView(r);
         else if (c.type === 'round_robin') app.innerHTML = head + rules + pre + (noMatches ? '' : roundRobinView(r));
         else app.innerHTML = head + rules + pre + (noMatches ? '' : bracketView(r));
+        // an announcement's "Read the rules" link lands on #rules; scroll there once (the page re-draws every 45 s)
+        if (location.hash === '#rules' && !window.__pxRulesShown) {
+          var rl = document.getElementById('rules');
+          if (rl) { rl.scrollIntoView(); window.__pxRulesShown = true; }
+        }
       });
     }
   }
@@ -401,7 +406,7 @@
     var secs = PXRules.competition(c, cfg);
     var joinUrl = location.origin + location.pathname + '?comp=' + slug + '&view=join';
     var md = PXRules.toMarkdown(c.name, joinUrl, secs);
-    return '<h2>Format &amp; rules</h2><div class="panel">' + PXRules.toHtml(secs) +
+    return '<h2 id="rules">Format &amp; rules</h2><div class="panel">' + PXRules.toHtml(secs) +
       '<div class="inline-actions" style="margin-top:14px"><button class="small ghost" data-act="copyRules">Copy for Discord</button></div>' +
       '<textarea id="rulesMd" hidden readonly rows="14" style="margin-top:10px">' + esc(md) + '</textarea></div>';
   }
@@ -952,6 +957,13 @@
     var html = '<h1>' + esc(c.name) + '</h1><p class="sub">' + esc(c.type) + ' · ' + esc(c.status) + ' · ' + active.length + ' active</p>';
 
     var ended = c.type === 'ladder' && c.status === 'complete';
+    if (r.announcement) {
+      html += '<h2>Announcement</h2><div class="panel"><p class="hint" style="margin-top:0">Written from this event’s settings — the same post that goes out automatically. ' +
+        'Copy it to post yourself, or send it to Discord and Grotto again (a reminder, or after you change a setting).</p>' +
+        '<textarea id="annText" readonly rows="8" style="width:100%;font-family:inherit">' + esc(r.announcement) + '</textarea>' +
+        '<div class="inline-actions" style="margin-top:8px"><button class="small" data-act="annCopy">Copy</button>' +
+        '<button class="small ghost" data-act="annPost" data-c="' + esc(c.slug) + '">Post again to Discord &amp; Grotto</button></div></div>';
+    }
     html += '<div class="panel"><label>Status</label>' + (c.type === 'ladder'
       ? '<p class="hint" style="margin:4px 0 0">' + (ended ? 'Ended' + (c.completed_at ? ' on ' + esc(String(c.completed_at).slice(0, 10)) : '') + '. Final standings are kept and shown under Past events.' : 'Live — ladders run until you end them (see below).') + '</p>'
       : '<div class="inline-actions">' +
@@ -1370,6 +1382,23 @@
       post(body).then(function (r) {
         toast(r.ok ? (r.message || 'Reversed.') : r.error, r.ok ? 'ok' : 'err');
         if (r.ok) reload();
+      });
+    },
+    annCopy: function (b) {
+      var t = document.getElementById('annText');
+      var done = function () { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); };
+      t.focus(); t.select();
+      try {
+        if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(done, function () { document.execCommand('copy'); done(); });
+        else { document.execCommand('copy'); done(); }
+      } catch (e) { done(); }
+    },
+    annPost: function (b) {
+      if (!confirm('Post this announcement to Discord and Grotto now?')) return;
+      b.disabled = true;
+      post({ fn: 'announce', comp: b.getAttribute('data-c') }).then(function (r) {
+        b.disabled = false;
+        toast(r.ok ? (r.message || 'Posted.') : r.error, r.ok ? 'ok' : 'err');
       });
     },
     ladderEnd: function (b) {
