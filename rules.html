@@ -42,12 +42,28 @@
       }
       function base() { return location.origin + location.pathname.replace(/rules\.html$/, ''); }
 
+      // No event named: one current event → its rules; several → pick one. Ended ladders still show
+      // their rules (for the record), clearly marked. Tournament rules live on the tournament page.
+      function pick(list) {
+        var cur = (list.competitions || []).filter(function (c) { return c.status !== 'complete' && c.status !== 'draft'; });
+        var go = function (c) { return c.type === 'ladder' ? 'rules.html?comp=' + encodeURIComponent(c.slug) : './?comp=' + encodeURIComponent(c.slug); };
+        if (cur.length === 1) { location.replace(go(cur[0])); return; }
+        var kind = function (c) { return c.type === 'ladder' ? 'ladder' : String(c.type).replace('_', ' ') + ' tournament'; };
+        app.innerHTML = '<h1>Rules</h1><p class="sub">Each event has its own rules. Which one?</p>' +
+          (cur.length ? '<div class="panel"><table><tbody>' + cur.map(function (c) {
+            return '<tr><td><a href="' + go(c) + '">' + esc(c.name) + '</a> <span class="hint">' + esc(kind(c)) + '</span></td></tr>';
+          }).join('') + '</tbody></table></div>' : '<div class="msg info">Nothing is running right now. <a href="./">See all competitions →</a></div>');
+      }
+
       function render(cfg, comp) {
+        if (comp && comp.type && comp.type !== 'ladder') { location.replace('./?comp=' + encodeURIComponent(comp.slug)); return; }
+        var ended = comp && comp.status === 'complete';
         var secs = PXRules.ladder(cfg, comp);
         var md = PXRules.toMarkdown((comp && comp.name) || 'Paradox Ladder', base(), secs);
         app.innerHTML =
           '<h1>' + esc((comp && comp.name) || 'Paradox Ladder') + ' — Rules</h1>' +
-          '<p class="sub">Season ' + esc((comp && comp.season) || '1') + '. These update automatically if an organizer changes the settings.</p>' +
+          (ended ? '<div class="msg info">This ladder has ended' + (comp.completed_at ? ' (' + esc(String(comp.completed_at).slice(0, 10)) + ')' : '') + '. These were its rules. <a href="rules.html">Rules for what’s on now →</a></div>'
+            : '<p class="sub">Season ' + esc((comp && comp.season) || '1') + '. These update automatically if an organizer changes the settings.</p>') +
           '<div class="panel">' + PXRules.toHtml(secs) +
           '<div class="inline-actions" style="margin-top:14px"><button class="btn ghost" id="cp">Copy for Discord</button></div>' +
           '<textarea id="md" hidden readonly rows="18" style="margin-top:10px">' + esc(md) + '</textarea></div>' +
@@ -69,7 +85,12 @@
         });
       }
 
-      var qcomp = new URLSearchParams(location.search).get('comp') || 'ladder';
+      var qcomp = new URLSearchParams(location.search).get('comp') || '';
+      if (!qcomp) {
+        fetch(API + '?fn=list').then(function (r) { return r.json(); }).then(pick)
+          .catch(function () { app.innerHTML = '<div class="msg err">Couldn’t load the events. <a href="./">See all competitions →</a></div>'; });
+        return;
+      }
       fetch(API + '?fn=state&comp=' + encodeURIComponent(qcomp)).then(function (r) { return r.text(); }).then(function (t) {
         var d = {}; try { d = JSON.parse(t); } catch (e) {}
         render((d && d.config) || {}, (d && d.competition) || {});
