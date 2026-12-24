@@ -558,7 +558,7 @@
           mine.status === 'pending' ? 'You’re signed up. An organizer still has to approve you.'
             : mine.status === 'active' ? 'You’re already in.'
             : 'You already have an entry here (' + mine.status + '). Ask an organizer if you want back in.', 'info') +
-          (mine.team_size && !mine.roster_lock ? '<p><a href="?comp=' + esc(slug) + '&view=team">Change your team’s players →</a></p>' : '') + back;
+          (mine.team_size && !mine.roster_lock ? '<p><a href="?comp=' + esc(slug) + '&view=team">Manage your team →</a></p>' : '') + back;
         return;
       }
       if (c.type !== 'ladder' && c.status !== 'signups') {
@@ -624,20 +624,28 @@
           t = { id: p.id, comp: c.name, name: p.ingame_name || p.display_name, slots: Number(c.team_size) - (p.account_id ? 1 : 0),
             captain: p.account_id ? (cap ? cap.name : 'the player who registered') : '',
             mates: ros.filter(function (m) { return m !== cap; }).map(function (m) { return m.name; }),
-            lock: c.status === 'complete' ? 'this event is finished' : '', back: '?view=admin&comp=' + encodeURIComponent(slug) };
+            lock: c.status === 'complete' ? 'this event is finished' : '', handoff: c.status !== 'complete', back: '?view=admin&comp=' + encodeURIComponent(slug) };
         }
       } else {
         var e = (r.enrollments || []).filter(function (x) { return x.comp_slug === slug && x.team_size; })[0];
         if (e) t = { id: e.participant_id, comp: e.comp_name, name: e.team_name, slots: e.team_size - 1, captain: r.account.ingame_name,
-          mates: e.teammates || [], lock: e.roster_lock, back: '?' };
+          mates: e.teammates || [], lock: e.roster_lock,
+          handoff: e.comp_status !== 'complete' && ['active', 'pending'].indexOf(e.status) >= 0, back: '?' };
       }
       nav([{ label: partId ? 'Organizer' : 'Dashboard', href: t ? t.back : '?' }]);
       if (!t) { app.innerHTML = msgBox('No team of yours is entered in this event.', 'info') + '<p><a class="btn" href="?">My dashboard</a></p>'; return; }
-      var head = '<h1>' + esc(t.name) + '</h1><p class="sub">Players for ' + esc(t.comp) + '</p>';
+      var head = '<h1>' + esc(t.name) + '</h1><p class="sub">Team in ' + esc(t.comp) + '</p>';
       var back = '<a class="btn ghost" href="' + esc(t.back) + '">Back</a>';
+      // Handing over stays open while players are locked: a captain can go missing mid-match.
+      var handoff = !(t.handoff && t.mates.length) ? '' : '<h2>Captain</h2><form class="panel form-narrow" data-capform>' +
+        '<p>' + (partId ? 'The captain reports matches and answers challenges for the team.' : 'Hand the team to a teammate. They’ll report matches and answer challenges instead of you.') +
+        ' They need a Paradox account with the same in-game name.</p>' +
+        '<label for="tmNew">New captain</label><select id="tmNew">' + t.mates.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select>' +
+        '<button type="submit" class="ghost" data-act="captainSave" data-p="' + esc(t.id) + '" data-back="' + esc(t.back) + '"' + (partId ? ' data-staff="1"' : '') + '>Make captain</button>' +
+        '<div class="joinMsg" role="status"></div></form>';
       if (t.lock) {
         app.innerHTML = head + msgBox('You can’t change players: ' + t.lock + '.', 'info') +
-          '<div class="panel form-narrow"><p>' + esc([t.captain].concat(t.mates).filter(Boolean).join(', ')) + '</p></div><p>' + back + '</p>';
+          '<div class="panel form-narrow"><p>' + esc([t.captain].concat(t.mates).filter(Boolean).join(', ')) + '</p></div>' + handoff + '<p>' + back + '</p>';
         return;
       }
       app.innerHTML = head + '<form class="panel form-narrow" data-rosterform>' +
@@ -645,7 +653,7 @@
         (t.captain ? '<label for="tmCap">Captain' + (partId ? '' : ' (you)') + '</label><input id="tmCap" value="' + esc(t.captain) + '" disabled>' : '') +
         mateBoxes(t.slots, t.mates) +
         '<div class="inline-actions"><button type="submit" data-act="rosterSave" data-p="' + esc(t.id) + '" data-back="' + esc(t.back) + '">Save players</button>' + back + '</div>' +
-        '<div class="joinMsg" role="status"></div></form>';
+        '<div class="joinMsg" role="status"></div></form>' + handoff;
     });
   }
 
@@ -702,7 +710,7 @@
           return '<tr><td><a href="?comp=' + esc(e.comp_slug) + '">' + esc(e.comp_name) + '</a> ' +
             '<span class="tag">' + esc(e.comp_type.replace('_', ' ')) + '</span>' +
             (e.team_size ? '<div class="hint">' + esc(e.team_name) + ': ' + esc([a.ingame_name].concat(e.teammates || []).join(', ')) +
-              (['active', 'pending'].indexOf(e.status) >= 0 ? ' · <a href="?comp=' + esc(e.comp_slug) + '&view=team">change players</a>' : '') + '</div>' : '') + '</td>' +
+              (['active', 'pending'].indexOf(e.status) >= 0 ? ' · <a href="?comp=' + esc(e.comp_slug) + '&view=team">manage team</a>' : '') + '</div>' : '') + '</td>' +
             '<td class="num hint">' + esc(extra) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="panel hint">Not in anything right now' + ((r.joinable || []).length ? ' — join an event above.' : '.') + '</div>';
         if (pastEn.length) {
@@ -1138,7 +1146,7 @@
       if (!(Number(c.team_size) > 0)) return '';
       var ros = []; try { ros = JSON.parse(p.roster_json || '[]'); } catch (e) {}
       return '<div class="hint">' + (esc(ros.map(function (m) { return m.name; }).join(', ')) || 'no players listed') +
-        (c.status === 'complete' ? '' : ' · <a href="?comp=' + esc(c.slug) + '&view=team&p=' + esc(p.id) + '">change players</a>') + '</div>';
+        (c.status === 'complete' ? '' : ' · <a href="?comp=' + esc(c.slug) + '&view=team&p=' + esc(p.id) + '">manage team</a>') + '</div>';
     };
     html += '<h2>Participants (' + parts.length + ')</h2><div class="panel"><table><thead><tr>' +
       '<th>#</th><th>Player</th>' + (c.ladder_mode === 'points' ? '<th class="num">Points</th>' : '') + '<th>Status</th><th></th>' + (isLadderComp ? '<th>Away</th>' : '') + '</tr></thead><tbody>' +
@@ -1346,6 +1354,17 @@
       post({ fn: 'join', comp: slug, team_id: teamId || undefined, team_name: teamName, roster_names: roster, save_team: save }).then(function (r) {
         box.innerHTML = msgBox(r.ok ? (r.message || 'Joined.') : r.error, r.ok ? 'ok' : 'err');
         if (r.ok) setTimeout(function () { location.search = ''; }, 900);
+        else b.disabled = false;
+      });
+    },
+    captainSave: function (b) {
+      var wrap = b.closest('[data-capform]'), box = wrap.querySelector('.joinMsg'), name = wrap.querySelector('select').value;
+      if (!confirm(b.getAttribute('data-staff') ? 'Make ' + name + ' the captain of this team?'
+        : 'Hand your team to ' + name + '? You stay on it as a player, but only ' + name + ' or an organizer can undo this.')) return;
+      b.disabled = true;
+      post({ fn: 'captain_set', participant_id: b.getAttribute('data-p'), name: name }).then(function (r) {
+        box.innerHTML = msgBox(r.ok ? r.captain + ' is now captain.' : r.error, r.ok ? 'ok' : 'err');
+        if (r.ok) setTimeout(function () { location.search = b.getAttribute('data-back'); }, 1200);
         else b.disabled = false;
       });
     },
