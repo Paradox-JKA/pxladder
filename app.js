@@ -311,14 +311,14 @@
           '<div style="margin-top:2px;white-space:pre-wrap;word-break:break-word">' + esc(m.body) + '</div></div>';
       }).join('');
     }
-    function buildShell() {
+    function buildShell(r) {
       app.innerHTML =
-        '<h1>Chat</h1><p class="sub">Shared with everyone signed in — also bridged to Discord ' +
-        '(messages from Discord can take up to a minute to show up here).</p>' +
+        '<h1>Chat</h1><p class="sub">Shared with everyone signed in.' + ((r.linked || []).length ? ' Messages also go to ' + esc(r.linked.join(' and ')) + '.' : '') + '</p>' +
         '<div class="panel"><div id="chatList" style="max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div></div>' +
         '<form id="chatF" style="margin-top:10px" class="inline-actions">' +
         '<input name="body" placeholder="Message the ladder…" maxlength="500" style="flex:1" autocomplete="off">' +
-        '<button class="small" data-act="chatSend">Send</button></form><div id="chatMsg"></div>';
+        '<button class="small" data-act="chatSend">Send</button></form><div id="chatMsg"></div>' +
+        (r.can_clear ? '<p style="margin-top:14px"><button class="small ghost" data-act="chatClear">Clear chat for everyone</button></p>' : '');
       document.getElementById('chatF').addEventListener('submit', function () { ACTIONS.chatSend(); });
       document.querySelector('#chatF [name=body]').focus();
       built = true;
@@ -326,7 +326,7 @@
     function load(first) {
       get({ fn: 'chat_list', room: room }).then(function (r) {
         if (!r.ok) { app.innerHTML = '<h1>Chat</h1>' + msgBox(r.error, 'err'); built = false; return; }
-        if (!built) buildShell();
+        if (!built) buildShell(r);
         var listEl = document.getElementById('chatList');
         var wasAtEnd = listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 40;
         var isNew = !first && r.messages.some(function (m) { return !seen[m.id]; });
@@ -974,7 +974,8 @@
     if (!list.length) return '';
     return '<h2>Ladder &amp; system settings</h2><div class="panel"><form id="setF"><table><tbody>' +
       list.map(function (s) {
-        return '<tr><td class="hint">' + esc(s.key) + (s.key === 'server_passwords' ? '<div>port=password, separated by commas. Shown to signed-in players while that server is locked.</div>' : '') + '</td><td><input name="' + esc(s.key) + '" value="' + esc(s.value) + '"></td></tr>';
+        return '<tr><td class="hint">' + esc(s.key) + (s.key === 'server_passwords' ? '<div>port=password, separated by commas. Shown to signed-in players while that server is locked.</div>'
+          : s.key === 'chat_keep_days' ? '<div>Older chat messages are deleted once a day. 0 keeps everything.</div>' : '') + '</td><td><input name="' + esc(s.key) + '" value="' + esc(s.value) + '"></td></tr>';
       }).join('') + '</tbody></table><button class="small" type="submit">Save settings</button><div id="setMsg"></div></form></div>';
   }
   // Webhook links: paste one to connect a Grotto or Discord channel. They're secrets, so the page only ever
@@ -1313,6 +1314,15 @@
       var f = document.getElementById('pfF');
       post({ fn: 'profile', display_name: f.display_name.value.trim(), ingame_name: f.ingame_name.value.trim() })
         .then(function (r) { toast(r.ok ? 'Saved.' : r.error, r.ok ? 'ok' : 'err'); if (r.ok) reload(); });
+    },
+    chatClear: function (b) {
+      if (!confirm('Delete every chat message for everyone? This can’t be undone.')) return;
+      b.disabled = true;
+      post({ fn: 'chat_clear', room: 'general' }).then(function (r) {
+        b.disabled = false;
+        toast(r.ok ? 'Chat cleared.' : r.error, r.ok ? 'ok' : 'err');
+        if (r.ok) reload();
+      });
     },
     chatSend: function () {
       var input = document.querySelector('#chatF [name=body]');
