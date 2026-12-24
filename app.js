@@ -245,7 +245,7 @@
           ? ' <span class="hint">· backup list, updated ' + ago(r.updated * 1000) + '</span>'
           : ' <span class="hint">· live · <a href="#" data-act="serversRefresh">refresh</a></span>';
         var head = '<h1>Paradox servers' + meta + '</h1>' +
-          '<p class="sub">Status from the JKHub master server list. Anyone can join — no account, no Discord.</p>' +
+          '<p class="sub">Status from the JKHub master server list. Open servers need no account and no Discord. 🔒 means the server needs a password right now.</p>' +
           '<div class="msg info" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">Want a private server, one-click launch or match history? ' +
           '<a class="btn" style="margin:0" href="https://prdx.academy/" target="_blank" rel="noopener">Open prdx::academy ↗</a> ' +
           '<span class="hint">(Discord sign-in for private servers)</span></div>';
@@ -274,16 +274,22 @@
           (updatedSec ? ' (' + ago(updatedSec * 1000) + ')' : '') + '</div>'
       : '<div style="margin:8px 0 4px">Players: ' + s.players + ' / ' + s.max + botNote + cachedNote + '</div>' +
           '<div style="height:5px;background:var(--border);border-radius:3px;overflow:hidden"><div style="height:100%;width:' + full + '%;background:var(--accent)"></div></div>';
+    var pw = s.locked && s.password ? s.password : '';
+    var lockLine = !s.locked ? '' : '<div class="hint" style="margin-top:10px">' +
+      (pw ? 'Password: <b>' + esc(pw) + '</b> (already in the buttons below)'
+        : s.password_known ? '<a href="?">Sign in</a> to get the password.'
+        : 'Ask an organizer for the password.') + '</div>';
     return '<div class="card" style="cursor:default">' +
-      '<div class="t">' + esc(s.name) + '</div>' +
+      '<div class="t">' + esc(s.name) + (s.locked ? ' <span class="tag amber" title="This server needs a password to join">🔒 Password</span>' : '') + '</div>' +
       '<div class="m">' + esc(s.gametype) + ' · ' + esc(s.map) + (s.location ? ' · ' + esc(s.location) : '') + '</div>' +
       (s.mod ? '<div class="m hint">' + esc(s.mod) + '</div>' : '') +
       playerLine +
-      names +
+      names + lockLine +
       '<div class="inline-actions" style="margin-top:12px">' +
-      '<button class="btn" data-act="copyConnect" data-copy="/connect ' + esc(addr) + '">Copy /connect</button>' +
-      '<a class="btn ghost" href="steam://run/6020//+connect ' + esc(addr) + '" title="Opens Steam and joins this server">Steam ↗</a>' +
-      '<a class="btn ghost" href="eternaljk://' + esc(addr) + '" title="Opens EternalJK and joins this server">EternalJK ↗</a>' +
+      '<button class="btn" data-act="copyConnect" data-copy="/' + (pw ? 'password ' + esc(pw) + ';' : '') + 'connect ' + esc(addr) + '">Copy /connect</button>' +
+      '<a class="btn ghost" href="steam://run/6020//' + (pw ? '+set password ' + esc(pw) + ' ' : '') + '+connect ' + esc(addr) + '" title="Opens Steam and joins this server">Steam ↗</a>' +
+      // an EternalJK link can't carry a password, so on a locked server it would only get turned away
+      (s.locked ? '' : '<a class="btn ghost" href="eternaljk://' + esc(addr) + '" title="Opens EternalJK and joins this server">EternalJK ↗</a>') +
       '</div><div class="hint" style="margin-top:6px">' + esc(addr) + ' · ↗ opens your game launcher</div></div>';
   }
 
@@ -968,7 +974,7 @@
     if (!list.length) return '';
     return '<h2>Ladder &amp; system settings</h2><div class="panel"><form id="setF"><table><tbody>' +
       list.map(function (s) {
-        return '<tr><td class="hint">' + esc(s.key) + '</td><td><input name="' + esc(s.key) + '" value="' + esc(s.value) + '"></td></tr>';
+        return '<tr><td class="hint">' + esc(s.key) + (s.key === 'server_passwords' ? '<div>port=password, separated by commas. Shown to signed-in players while that server is locked.</div>' : '') + '</td><td><input name="' + esc(s.key) + '" value="' + esc(s.value) + '"></td></tr>';
       }).join('') + '</tbody></table><button class="small" type="submit">Save settings</button><div id="setMsg"></div></form></div>';
   }
   // Webhook links: paste one to connect a Grotto or Discord channel. They're secrets, so the page only ever
@@ -1022,10 +1028,14 @@
       var inputs = Array.prototype.slice.call(f.querySelectorAll('input'));
       document.getElementById('setMsg').innerHTML = '<p class="hint">Saving ' + inputs.length + '…</p>';
       var chain = Promise.resolve();
+      var bad = [];
       inputs.forEach(function (i) {
-        chain = chain.then(function () { return post({ fn: 'config_set', ckey: i.name, value: i.value }); });
+        chain = chain.then(function () { return post({ fn: 'config_set', ckey: i.name, value: i.value }); })
+          .then(function (r) { if (!r.ok) bad.push(r.error); });
       });
-      chain.then(function () { document.getElementById('setMsg').innerHTML = msgBox('Saved.', 'ok'); });
+      chain.then(function () {
+        document.getElementById('setMsg').innerHTML = bad.length ? msgBox('Not everything saved. ' + bad.join(' '), 'err') : msgBox('Saved.', 'ok');
+      });
     });
   }
 
