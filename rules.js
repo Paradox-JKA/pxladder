@@ -64,7 +64,7 @@
         ? 'Registration is reviewed by an organizer before you are in.'
         : 'Open registration — anyone with an account joins instantly.',
       (c.team_size > 0
-        ? 'Teams of up to ' + c.team_size + '. One player registers for the whole team and reports on its behalf — teammates don’t need their own account unless they want one.'
+        ? 'Teams of up to ' + c.team_size + '. One player registers for the whole team and reports on its behalf — teammates don’t need their own account unless they want one. The captain can change players until the event starts.'
         : 'One entry per person.') + ' The bracket is drawn when an organizer starts the tournament.'
     ].concat(c.signup_deadline ? ['Signups close ' + c.signup_deadline + '.'] : []) });
     return s;
@@ -93,7 +93,8 @@
     return [
       { h: 'Joining', lines: (teamSize > 0 ? [
         'Teams of up to ' + teamSize + ' — one player registers for the whole team.',
-        'One ladder spot per team.'
+        'The captain can change players at any time, except while the team has a match to play or settle. The team keeps its place and record.',
+        'One ladder spot per team, and one team per player.'
       ] : [
         'Anyone with a Paradox account can join. You start with ' + start + ' points.',
         'One ladder spot per person.'
@@ -160,7 +161,8 @@
       { h: 'Joining', lines: teamSize > 0 ? [
         'Teams of up to ' + teamSize + ' — one player registers for the whole team and enters at the bottom.',
         'Teammates don’t need their own account unless they want one; the registering player reports and challenges on the team’s behalf.',
-        'One ladder spot per team.'
+        'The captain can change players at any time, except while the team has a match to play or settle. The team keeps its place and record.',
+        'One ladder spot per team, and one team per player.'
       ] : [
         'Anyone with a Paradox account can join — you enter at the bottom.',
         'One ladder spot per person.'

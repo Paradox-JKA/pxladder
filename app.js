@@ -148,6 +148,7 @@
     if (view === 'chat') { if (!KEY()) return renderHome('Sign in to use chat.'); return renderChat(); }
     if (view === 'schedule') { if (!KEY()) return renderHome('Sign in to set your schedule.'); return renderSchedule(); }
     if (comp && view === 'join') return renderJoin(comp);
+    if (comp && view === 'team') return renderTeam(comp, P.get('p'));
     if (comp) return renderCompetition(comp);          // public, no sign-in needed
     if (view === 'register') return renderRegister();
     if (!KEY()) return renderHome();
@@ -556,7 +557,8 @@
         app.innerHTML = '<h1>' + esc(c.name) + '</h1>' + msgBox(
           mine.status === 'pending' ? 'You’re signed up. An organizer still has to approve you.'
             : mine.status === 'active' ? 'You’re already in.'
-            : 'You already have an entry here (' + mine.status + '). Ask an organizer if you want back in.', 'info') + back;
+            : 'You already have an entry here (' + mine.status + '). Ask an organizer if you want back in.', 'info') +
+          (mine.team_size && !mine.roster_lock ? '<p><a href="?comp=' + esc(slug) + '&view=team">Change your team’s players →</a></p>' : '') + back;
         return;
       }
       if (c.type !== 'ladder' && c.status !== 'signups') {
@@ -582,12 +584,16 @@
 
   // One form for every team event, ladder or tournament: a box per teammate, filled in
   // from a saved team when there is one.
-  function teamForm(c, account, saved, gate) {
+  function mateBoxes(count, names) {
     var boxes = '';
-    for (var i = 1; i < c.team_size; i++) {
-      boxes += '<label for="tm' + i + '">' + (c.team_size === 2 ? 'Teammate' : 'Teammate ' + i) + '</label>' +
-        '<input id="tm' + i + '" data-mate maxlength="60" autocomplete="off" placeholder="Their in-game name">';
+    for (var i = 1; i <= count; i++) {
+      boxes += '<label for="tm' + i + '">' + (count === 1 ? 'Teammate' : 'Teammate ' + i) + '</label>' +
+        '<input id="tm' + i + '" data-mate maxlength="60" autocomplete="off" placeholder="Their in-game name" value="' + esc(names[i - 1] || '') + '">';
     }
+    return boxes;
+  }
+  function teamForm(c, account, saved, gate) {
+    var boxes = mateBoxes(c.team_size - 1, []);
     return '<form class="panel form-narrow" data-teamform>' +
       '<p>' + gate + ' One player registers for the whole team. Teammates don’t need an account.</p>' +
       (saved.length ? '<label for="tmSaved">Use a saved team</label><select id="tmSaved" data-teamsel><option value="">New team</option>' +
@@ -601,6 +607,46 @@
       '<label><input type="checkbox" data-savechk checked style="width:auto"> Remember this team for next time</label>' +
       '<button type="submit" data-act="joinTeam" data-c="' + esc(c.slug) + '">Register team</button>' +
       '<div class="joinMsg" role="status"></div></form>';
+  }
+
+  // Changing who's on a team that's already registered. The captain opens it for their own
+  // team; an organizer opens it from the console with the entry's id.
+  function renderTeam(slug, partId) {
+    if (!KEY()) return renderHome('Sign in to change your team.');
+    (partId ? get({ fn: 'admin', comp: slug }) : get({ fn: 'me' })).then(function (r) {
+      if (!r.ok) { if (authFailed(r) && !partId) { lsClear(); return renderHome('Please sign in again.'); } app.innerHTML = msgBox(r.error, 'err'); return; }
+      var t;
+      if (partId) {
+        var p = (r.participants || []).filter(function (x) { return x.id === partId; })[0], c = r.competition;
+        if (p && c && Number(c.team_size) > 0) {
+          var ros = []; try { ros = JSON.parse(p.roster_json || '[]'); } catch (e) {}
+          var cap = p.account_id ? ros.filter(function (m) { return m.account_id === p.account_id; })[0] : null;
+          t = { id: p.id, comp: c.name, name: p.ingame_name || p.display_name, slots: Number(c.team_size) - (p.account_id ? 1 : 0),
+            captain: p.account_id ? (cap ? cap.name : 'the player who registered') : '',
+            mates: ros.filter(function (m) { return m !== cap; }).map(function (m) { return m.name; }),
+            lock: c.status === 'complete' ? 'this event is finished' : '', back: '?view=admin&comp=' + encodeURIComponent(slug) };
+        }
+      } else {
+        var e = (r.enrollments || []).filter(function (x) { return x.comp_slug === slug && x.team_size; })[0];
+        if (e) t = { id: e.participant_id, comp: e.comp_name, name: e.team_name, slots: e.team_size - 1, captain: r.account.ingame_name,
+          mates: e.teammates || [], lock: e.roster_lock, back: '?' };
+      }
+      nav([{ label: partId ? 'Organizer' : 'Dashboard', href: t ? t.back : '?' }]);
+      if (!t) { app.innerHTML = msgBox('No team of yours is entered in this event.', 'info') + '<p><a class="btn" href="?">My dashboard</a></p>'; return; }
+      var head = '<h1>' + esc(t.name) + '</h1><p class="sub">Players for ' + esc(t.comp) + '</p>';
+      var back = '<a class="btn ghost" href="' + esc(t.back) + '">Back</a>';
+      if (t.lock) {
+        app.innerHTML = head + msgBox('You can’t change players: ' + t.lock + '.', 'info') +
+          '<div class="panel form-narrow"><p>' + esc([t.captain].concat(t.mates).filter(Boolean).join(', ')) + '</p></div><p>' + back + '</p>';
+        return;
+      }
+      app.innerHTML = head + '<form class="panel form-narrow" data-rosterform>' +
+        '<p>The team keeps its name, place and record.</p>' +
+        (t.captain ? '<label for="tmCap">Captain' + (partId ? '' : ' (you)') + '</label><input id="tmCap" value="' + esc(t.captain) + '" disabled>' : '') +
+        mateBoxes(t.slots, t.mates) +
+        '<div class="inline-actions"><button type="submit" data-act="rosterSave" data-p="' + esc(t.id) + '" data-back="' + esc(t.back) + '">Save players</button>' + back + '</div>' +
+        '<div class="joinMsg" role="status"></div></form>';
+    });
   }
 
   // ---------------------------------------------------------------- dashboard
@@ -654,7 +700,9 @@
           var extra = e.comp_type === 'ladder' && e.status === 'active' ? '#' + e.position + (e.points ? ' · ' + e.points + ' pts' : '')
             : e.status === 'active' ? e.wins + '–' + e.losses : e.status;
           return '<tr><td><a href="?comp=' + esc(e.comp_slug) + '">' + esc(e.comp_name) + '</a> ' +
-            '<span class="tag">' + esc(e.comp_type.replace('_', ' ')) + '</span></td>' +
+            '<span class="tag">' + esc(e.comp_type.replace('_', ' ')) + '</span>' +
+            (e.team_size ? '<div class="hint">' + esc(e.team_name) + ': ' + esc([a.ingame_name].concat(e.teammates || []).join(', ')) +
+              (['active', 'pending'].indexOf(e.status) >= 0 ? ' · <a href="?comp=' + esc(e.comp_slug) + '&view=team">change players</a>' : '') + '</div>' : '') + '</td>' +
             '<td class="num hint">' + esc(extra) + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="panel hint">Not in anything right now' + ((r.joinable || []).length ? ' — join an event above.' : '.') + '</div>';
         if (pastEn.length) {
@@ -1086,6 +1134,12 @@
 
     var STAT = ['active', 'pending', 'inactive', 'withdrawn', 'banned', 'rejected'];
     var isLadderComp = c.type === 'ladder';
+    var teamCell = function (p) {
+      if (!(Number(c.team_size) > 0)) return '';
+      var ros = []; try { ros = JSON.parse(p.roster_json || '[]'); } catch (e) {}
+      return '<div class="hint">' + (esc(ros.map(function (m) { return m.name; }).join(', ')) || 'no players listed') +
+        (c.status === 'complete' ? '' : ' · <a href="?comp=' + esc(c.slug) + '&view=team&p=' + esc(p.id) + '">change players</a>') + '</div>';
+    };
     html += '<h2>Participants (' + parts.length + ')</h2><div class="panel"><table><thead><tr>' +
       '<th>#</th><th>Player</th>' + (c.ladder_mode === 'points' ? '<th class="num">Points</th>' : '') + '<th>Status</th><th></th>' + (isLadderComp ? '<th>Away</th>' : '') + '</tr></thead><tbody>' +
       parts.sort(function (a, b) { return (Number(a.position) || 99) - (Number(b.position) || 99); }).map(function (p) {
@@ -1101,7 +1155,7 @@
               ? esc(p.position || '–')
               : '<input style="width:52px" name="pos" form="pf_' + p.id + '" value="' + esc(p.position || '') + '">')
             : (p.seed || '–')) + '</td>' +
-          '<td>' + esc(p.display_name) + ' <span class="hint">' + esc(p.ingame_name) + (p.email ? ' · ' + esc(p.email) : '') + '</span></td>' +
+          '<td>' + esc(p.display_name) + ' <span class="hint">' + esc(p.ingame_name) + (p.email ? ' · ' + esc(p.email) : '') + '</span>' + teamCell(p) + '</td>' +
           (c.ladder_mode === 'points' ? '<td class="num"><input style="width:70px" name="pts" form="pf_' + p.id + '" value="' + esc(p.points || '') + '"></td>' : '') +
           '<td><select name="status" form="pf_' + p.id + '">' +
           STAT.map(function (v) { return '<option' + (p.status === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select></td>' +
@@ -1279,12 +1333,12 @@
       var roster = mates.map(function (el) { return el.value.trim(); }).filter(Boolean);
       var save = wrap.querySelector('[data-savechk]').checked;
       if (!teamName) { box.innerHTML = msgBox('Give your team a name.', 'err'); nameEl.focus(); return; }
-      // The roster is fixed once registered, so a blank teammate has to be on purpose.
+      // A short team is allowed, but only on purpose.
       var blank = mates.length - roster.length;
       if (blank && b.getAttribute('data-short') !== String(blank)) {
         b.setAttribute('data-short', String(blank));
         b.textContent = 'Register anyway';
-        box.innerHTML = msgBox((blank === 1 ? 'One teammate is' : blank + ' teammates are') + ' still blank, and you can’t add them yourself later. Fill them in, or press Register anyway.', 'info');
+        box.innerHTML = msgBox((blank === 1 ? 'One teammate is' : blank + ' teammates are') + ' still blank. Fill them in now, or press Register anyway and add them later from your dashboard.', 'info');
         mates.filter(function (el) { return !el.value.trim(); })[0].focus();
         return;
       }
@@ -1292,6 +1346,16 @@
       post({ fn: 'join', comp: slug, team_id: teamId || undefined, team_name: teamName, roster_names: roster, save_team: save }).then(function (r) {
         box.innerHTML = msgBox(r.ok ? (r.message || 'Joined.') : r.error, r.ok ? 'ok' : 'err');
         if (r.ok) setTimeout(function () { location.search = ''; }, 900);
+        else b.disabled = false;
+      });
+    },
+    rosterSave: function (b) {
+      var wrap = b.closest('[data-rosterform]'), box = wrap.querySelector('.joinMsg');
+      var names = [].slice.call(wrap.querySelectorAll('[data-mate]')).map(function (el) { return el.value.trim(); }).filter(Boolean);
+      b.disabled = true;
+      post({ fn: 'roster_set', participant_id: b.getAttribute('data-p'), roster_names: names }).then(function (r) {
+        box.innerHTML = msgBox(r.ok ? 'Players saved.' : r.error, r.ok ? 'ok' : 'err');
+        if (r.ok) setTimeout(function () { location.search = b.getAttribute('data-back'); }, 900);
         else b.disabled = false;
       });
     },
