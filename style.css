@@ -249,7 +249,7 @@ button.ghost, .btn.ghost, a.btn.ghost {
   border: 1px solid rgba(70, 150, 232, .6); box-shadow: 0 0 10px rgba(30, 140, 255, .2), inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 button.ghost:hover, .btn.ghost:hover { background: rgba(16, 40, 84, .85); border-color: var(--cyan); box-shadow: 0 0 16px rgba(34, 211, 240, .3); }
-button.small { padding: 6px 14px; margin: 0; font-size: 14px; }
+button.small, .btn.small { padding: 6px 14px; margin: 0; font-size: 14px; }
 button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 .inline-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 

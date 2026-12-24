@@ -120,6 +120,14 @@
     if (ACTIONS[act]) { e.preventDefault(); ACTIONS[act](b); }
   });
   app.addEventListener('submit', function (e) { e.preventDefault(); });
+  // Picking a saved team fills the form in; it can still be edited before registering.
+  app.addEventListener('change', function (e) {
+    if (!e.target.matches('[data-teamsel]')) return;
+    var form = e.target.closest('[data-teamform]'), o = e.target.selectedOptions[0];
+    var mates = JSON.parse(o.getAttribute('data-mates') || '[]');
+    form.querySelector('[data-teamname]').value = o.getAttribute('data-name') || '';
+    [].forEach.call(form.querySelectorAll('[data-mate]'), function (el, i) { el.value = mates[i] || ''; });
+  });
 
   // ---------------------------------------------------------------- router
 
@@ -410,17 +418,27 @@
       '<div class="inline-actions" style="margin-top:14px"><button class="small ghost" data-act="copyRules">Copy for Discord</button></div>' +
       '<textarea id="rulesMd" hidden readonly rows="14" style="margin-top:10px">' + esc(md) + '</textarea></div>';
   }
+  // What an event shows before anyone is in it.
+  function nobodyYet(c) {
+    var team = c.team_size > 0;
+    if (c.status === 'draft') return '<div class="panel hint">Signups haven’t opened yet.</div>';
+    var open = c.type === 'ladder' ? c.status !== 'complete' : c.status === 'signups';
+    return '<div class="panel hint">' + (team ? 'No teams signed up yet.' : 'No players signed up yet.') +
+      (open ? ' <a href="?comp=' + esc(c.slug) + '&view=join">' + (team ? 'Register the first team' : 'Be the first to join') + ' →</a>' : '') + '</div>';
+  }
   function entrantsPanel(r) {
     var e = (r.participants || []).filter(function (p) { return p.status === 'active'; });
-    if (!e.length) return '<div class="panel hint">No entrants yet. <a href="?comp=' + esc(r.competition.slug) + '&view=join">Join.</a></div>';
-    return '<h2>Entrants (' + e.length + ')</h2><div class="panel"><table><tbody>' +
+    if (!e.length) return nobodyYet(r.competition);
+    return '<h2>' + (r.competition.team_size > 0 ? 'Teams' : 'Entrants') + ' (' + e.length + ')</h2><div class="panel"><table><tbody>' +
       e.sort(function (a, b) { return String(a.ingame_name).localeCompare(String(b.ingame_name)); })
-        .map(function (p) { return '<tr><td>' + esc(p.ingame_name) + '</td></tr>'; }).join('') +
+        .map(function (p) {
+          return '<tr><td>' + esc(p.ingame_name) + ((p.roster || []).length ? ' <span class="hint">(' + p.roster.map(esc).join(', ') + ')</span>' : '') + '</td></tr>';
+        }).join('') +
       '</tbody></table><p class="hint">The bracket is drawn when an organizer starts the tournament.</p></div>';
   }
   function ladderView(r) {
     var s = r.standings || [];
-    if (!s.length) return '<div class="panel hint">No players on the ladder yet. <a href="?comp=' + esc(r.competition.slug) + '&view=join">Join it.</a></div>';
+    if (!s.length) return nobodyYet(r.competition);
     var pts = r.competition.ladder_mode === 'points';
     var note = pts
       ? '<p class="hint">Points ladder — challenge anyone, any rank. Beating a higher-ranked player pays big; beating a lower-ranked one pays little. ' +
@@ -454,12 +472,12 @@
             '<td class="num">' + p.wins + '–' + p.losses + '</td></tr>';
         }).join('') + '</tbody></table></details>';
     }).join('') : '';
-    return note + '<div class="panel"><table><thead><tr><th>#</th><th>Player</th>' + (pts ? '<th class="num">Points</th>' : '') + '<th class="num">W–L</th>' +
+    return note + '<div class="panel"><table><thead><tr><th>#</th><th>' + (r.competition.team_size > 0 ? 'Team' : 'Player') + '</th>' + (pts ? '<th class="num">Points</th>' : '') + '<th class="num">W–L</th>' +
       '<th class="num">Streak</th><th>Last played</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + chalHtml + hist;
   }
   function roundRobinView(r) {
     var s = r.standings || [];
-    var stand = s.length ? '<div class="panel"><table><thead><tr><th>#</th><th>Player</th><th class="num">W–L</th><th class="num">Diff</th></tr></thead><tbody>' +
+    var stand = s.length ? '<div class="panel"><table><thead><tr><th>#</th><th>' + (r.competition.team_size > 0 ? 'Team' : 'Player') + '</th><th class="num">W–L</th><th class="num">Diff</th></tr></thead><tbody>' +
       s.map(function (p) {
         var roster = (p.roster || []).length ? ' <span class="hint">(' + p.roster.map(esc).join(', ') + ')</span>' : '';
         return '<tr><td class="rank">' + p.rank + '</td><td>' + esc(p.ingame_name) + roster + '</td>' +
@@ -521,22 +539,68 @@
         '<p class="hint"><a href="?comp=' + esc(slug) + '">← back to ' + esc(slug) + '</a></p>';
       return;
     }
-    get({ fn: 'state', comp: slug }).then(function (r) {
+    Promise.all([get({ fn: 'state', comp: slug }), get({ fn: 'me' })]).then(function (got) {
+      var r = got[0], me = got[1];
       if (!r.ok) { app.innerHTML = msgBox(r.error, 'err'); return; }
+      if (authFailed(me)) { lsClear(); return renderHome('Please sign in again.'); }
+      if (!me.ok) { app.innerHTML = msgBox(me.error, 'err'); return; }
       var c = r.competition;
       nav([{ label: c.name, href: '?comp=' + slug }, { label: 'Join', href: '?comp=' + slug + '&view=join', on: true }]);
       if (c.type === 'ladder' && c.status === 'complete') {
         app.innerHTML = '<h1>' + esc(c.name) + '</h1><div class="msg info">This ladder has ended, so it can’t be joined any more. <a href="?">See what’s on now →</a></div>';
         return;
       }
-      var gate = c.type === 'ladder'
-        ? 'Joining the ladder needs organizer approval — you’ll be added at the bottom.'
-        : 'One click and you’re in.';
-      app.innerHTML = '<h1>Join ' + esc(c.name) + '</h1><p class="sub">' + esc(c.type.replace('_', ' ')) + ' · ' + esc(c.status) + '</p>' +
-        '<div class="panel"><p>' + gate + '</p>' +
-        '<button data-act="joinNow" data-c="' + esc(slug) + '">Join ' + esc(c.name) + '</button>' +
-        '<div id="joinMsg"></div></div>';
+      var back = '<p><a class="btn" href="?">My dashboard</a> &nbsp; <a class="btn ghost" href="?comp=' + esc(slug) + '">View ' + esc(c.name) + '</a></p>';
+      var mine = (me.enrollments || []).filter(function (e) { return e.comp_slug === c.slug; })[0];
+      if (mine) {
+        app.innerHTML = '<h1>' + esc(c.name) + '</h1>' + msgBox(
+          mine.status === 'pending' ? 'You’re signed up. An organizer still has to approve you.'
+            : mine.status === 'active' ? 'You’re already in.'
+            : 'You already have an entry here (' + mine.status + '). Ask an organizer if you want back in.', 'info') + back;
+        return;
+      }
+      if (c.type !== 'ladder' && c.status !== 'signups') {
+        app.innerHTML = '<h1>' + esc(c.name) + '</h1>' + msgBox(c.status === 'draft' ? 'Signups haven’t opened yet.' : 'Signups are closed for this event.', 'info') + back;
+        return;
+      }
+      var team = c.team_size > 0;
+      var gate = !c.auto_approve ? 'An organizer approves each ' + (team ? 'team' : 'player') + ' before ' + (team ? 'it’s' : 'they’re') + ' in.'
+        : team ? 'Your team is in as soon as you register.' : 'One click and you’re in.';
+      var head = '<h1>Join ' + esc(c.name) + '</h1><p class="sub">' + esc(c.type.replace('_', ' ')) + ' · ' + esc(c.status) +
+        (team ? ' · teams of ' + c.team_size : '') + '</p>';
+      if (!team) {
+        app.innerHTML = head + '<div class="panel"><p>' + gate + '</p>' +
+          '<button data-act="joinNow" data-c="' + esc(slug) + '">Join ' + esc(c.name) + '</button>' +
+          '<div id="joinMsg"></div></div>';
+        return;
+      }
+      post({ fn: 'team_list' }).then(function (tr) {
+        app.innerHTML = head + teamForm(c, me.account, (tr && tr.ok && tr.teams) || [], gate);
+      });
     });
+  }
+
+  // One form for every team event, ladder or tournament: a box per teammate, filled in
+  // from a saved team when there is one.
+  function teamForm(c, account, saved, gate) {
+    var boxes = '';
+    for (var i = 1; i < c.team_size; i++) {
+      boxes += '<label for="tm' + i + '">' + (c.team_size === 2 ? 'Teammate' : 'Teammate ' + i) + '</label>' +
+        '<input id="tm' + i + '" data-mate maxlength="60" autocomplete="off" placeholder="Their in-game name">';
+    }
+    return '<form class="panel form-narrow" data-teamform>' +
+      '<p>' + gate + ' One player registers for the whole team. Teammates don’t need an account.</p>' +
+      (saved.length ? '<label for="tmSaved">Use a saved team</label><select id="tmSaved" data-teamsel><option value="">New team</option>' +
+        saved.map(function (t) {
+          var mates = (t.members || []).filter(function (m) { return m.account_id !== account.id; }).map(function (m) { return m.name; });
+          return '<option value="' + esc(t.id) + '" data-name="' + esc(t.name) + '" data-mates="' + esc(JSON.stringify(mates)) + '">' + esc(t.name) + '</option>';
+        }).join('') + '</select>' : '') +
+      '<label for="tmName">Team name</label><input id="tmName" data-teamname maxlength="60" autocomplete="off" placeholder="e.g. Red Sabers">' +
+      '<label for="tmCap">Captain (you)</label><input id="tmCap" value="' + esc(account.ingame_name) + '" disabled>' +
+      boxes +
+      '<label><input type="checkbox" data-savechk checked style="width:auto"> Remember this team for next time</label>' +
+      '<button type="submit" data-act="joinTeam" data-c="' + esc(c.slug) + '">Register team</button>' +
+      '<div class="joinMsg" role="status"></div></form>';
   }
 
   // ---------------------------------------------------------------- dashboard
@@ -551,13 +615,10 @@
           setStatus(r.error + ' — retrying…');
           return;
         }
-        var needsTeams = (r.joinable || []).some(function (c) { return c.team_size > 0; });
-        (needsTeams ? post({ fn: 'team_list' }) : Promise.resolve({ ok: true, teams: [] })).then(function (tr) {
-          renderDash(r, (tr && tr.ok && tr.teams) || []);
-        });
+        renderDash(r);
       });
     }
-    function renderDash(r, myTeams) {
+    function renderDash(r) {
         var a = r.account;
         nav([
           { label: 'Dashboard', href: '?', on: true },
@@ -575,9 +636,12 @@
         // join
         if ((r.joinable || []).length) {
           html += '<h2>Join an event</h2><div class="panel"><table><tbody>' + r.joinable.map(function (c) {
-            if (c.team_size > 0) return teamJoinRow(c, myTeams);
-            return '<tr><td>' + esc(c.name) + ' <span class="tag">' + esc(c.type.replace('_', ' ')) + '</span></td>' +
-              '<td class="num"><button class="small" data-act="joinNow" data-c="' + esc(c.slug) + '">Join</button></td></tr>';
+            // Teams register on the join page: this page redraws itself, which would wipe a half-filled form.
+            return '<tr><td>' + esc(c.name) + ' <span class="tag">' + esc(c.type.replace('_', ' ')) + '</span>' +
+              (c.team_size > 0 ? ' <span class="tag">teams of ' + c.team_size + '</span>' : '') + '</td>' +
+              '<td class="num">' + (c.team_size > 0
+                ? '<a class="btn small" href="?comp=' + esc(c.slug) + '&view=join">Register team</a></td></tr>'
+                : '<button class="small" data-act="joinNow" data-c="' + esc(c.slug) + '">Join</button></td></tr>');
           }).join('') + '</tbody></table></div>';
         }
 
@@ -1205,17 +1269,28 @@
     },
     joinTeam: function (b) {
       var slug = b.getAttribute('data-c');
-      var wrap = b.closest('.panel');
+      var wrap = b.closest('[data-teamform]');
+      var box = wrap.querySelector('.joinMsg');
       var sel = wrap.querySelector('[data-teamsel]');
+      var nameEl = wrap.querySelector('[data-teamname]');
       var teamId = sel ? sel.value : '';
-      var teamName = wrap.querySelector('[data-teamname]').value.trim();
-      var roster = wrap.querySelector('[data-roster]').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      var teamName = nameEl.value.trim();
+      var mates = [].slice.call(wrap.querySelectorAll('[data-mate]'));
+      var roster = mates.map(function (el) { return el.value.trim(); }).filter(Boolean);
       var save = wrap.querySelector('[data-savechk]').checked;
-      if (!teamId && !teamName) { toast('Enter a team name (or pick a saved team)', 'err'); return; }
+      if (!teamName) { box.innerHTML = msgBox('Give your team a name.', 'err'); nameEl.focus(); return; }
+      // The roster is fixed once registered, so a blank teammate has to be on purpose.
+      var blank = mates.length - roster.length;
+      if (blank && b.getAttribute('data-short') !== String(blank)) {
+        b.setAttribute('data-short', String(blank));
+        b.textContent = 'Register anyway';
+        box.innerHTML = msgBox((blank === 1 ? 'One teammate is' : blank + ' teammates are') + ' still blank, and you can’t add them yourself later. Fill them in, or press Register anyway.', 'info');
+        mates.filter(function (el) { return !el.value.trim(); })[0].focus();
+        return;
+      }
       b.disabled = true;
-      post({ fn: 'join', comp: slug, team_id: teamId || undefined, team_name: teamName || undefined, roster_names: roster, save_team: save }).then(function (r) {
-        var box = wrap.querySelector('.joinMsg');
-        if (box) box.innerHTML = msgBox(r.ok ? (r.message || 'Joined.') : r.error, r.ok ? 'ok' : 'err');
+      post({ fn: 'join', comp: slug, team_id: teamId || undefined, team_name: teamName, roster_names: roster, save_team: save }).then(function (r) {
+        box.innerHTML = msgBox(r.ok ? (r.message || 'Joined.') : r.error, r.ok ? 'ok' : 'err');
         if (r.ok) setTimeout(function () { location.search = ''; }, 900);
         else b.disabled = false;
       });
@@ -1464,6 +1539,13 @@
   function staffAct(body) {
     post(body).then(function (r) { toast(r.ok ? 'Done.' : r.error, r.ok ? 'ok' : 'err'); if (r.ok) reload(); });
   }
+
+  // A page that breaks while drawing says so, rather than sitting on "Loading…" forever.
+  function stuck() {
+    if (app.querySelector('.loading')) app.innerHTML = msgBox('Something went wrong showing this page. Reload to try again, and tell an organizer if it keeps happening.', 'err');
+  }
+  window.addEventListener('error', stuck);
+  window.addEventListener('unhandledrejection', stuck);
 
   // ---------------------------------------------------------------- go
 
